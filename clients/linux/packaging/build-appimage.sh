@@ -17,7 +17,14 @@ OUT="$ROOT/.scratch/appimage"
 CACHE="$OUT/cache"
 APPDIR="$OUT/Freefall.AppDir"
 FEATURES="--features pipewire"
-[ "${1:-}" = "--no-pipewire" ] && FEATURES=""
+if [ "${1:-}" = "--no-pipewire" ]; then
+  FEATURES=""
+elif [ "${1:-}" != "--pipewire" ]; then
+  if ! command -v clang >/dev/null 2>&1 || ! pkg-config --exists libpipewire-0.3 2>/dev/null; then
+    echo "note: libpipewire-0.3-dev or clang not found; building X11-only AppImage (--no-pipewire)" >&2
+    FEATURES=""
+  fi
+fi
 
 if [ "$(uname -s)-$(uname -m)" != "Linux-x86_64" ]; then
   echo "build-appimage.sh runs on Linux x86_64 only" >&2

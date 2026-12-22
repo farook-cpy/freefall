@@ -431,6 +431,9 @@ impl X11Capture {
 
     fn full(&self, plan: &CapturePlan) -> Result<Canvas, String> {
         let [x, y, w, h] = plan.region.map(|v| v.round() as i64);
+        if w <= 0 || h <= 0 {
+            return Err("empty capture region".into());
+        }
         let root_visual = self.x.conn.setup().roots[self.x.screen].root_visual;
         let rgb = self
             .x

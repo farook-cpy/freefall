@@ -58,30 +58,37 @@ pub fn to_rgb(data: &[u8], width: u32, height: u32, stride: usize, f: PixelForma
     if stride < w * bytes || data.len() < stride * h.saturating_sub(1) + w * bytes {
         return Err("short image".into());
     }
-    let mut out = Vec::with_capacity(w * h * 3);
+    let mut out = vec![0u8; w * h * 3];
     for y in 0..h {
         let row = &data[y * stride..y * stride + w * bytes];
+        let out_row = &mut out[y * w * 3..(y + 1) * w * 3];
         // The common X11 and PipeWire layouts already have byte-sized channels.
         // Drop the fourth byte without assembling a word and decoding three masks per pixel.
         if f == PixelFormat::BGRX {
-            out.extend(row.chunks_exact(4).flat_map(|p| [p[2], p[1], p[0]]));
+            for (p, dst) in row.chunks_exact(4).zip(out_row.chunks_exact_mut(3)) {
+                dst[0] = p[2];
+                dst[1] = p[1];
+                dst[2] = p[0];
+            }
             continue;
         }
         if f == PixelFormat::RGBX {
-            out.extend(row.chunks_exact(4).flat_map(|p| [p[0], p[1], p[2]]));
+            for (p, dst) in row.chunks_exact(4).zip(out_row.chunks_exact_mut(3)) {
+                dst[0] = p[0];
+                dst[1] = p[1];
+                dst[2] = p[2];
+            }
             continue;
         }
-        for px in row.chunks_exact(bytes) {
+        for (px, dst) in row.chunks_exact(bytes).zip(out_row.chunks_exact_mut(3)) {
             let mut v = 0u32;
             for (i, b) in px.iter().enumerate() {
                 let shift = if f.lsb_first { 8 * i } else { 8 * (bytes - 1 - i) };
                 v |= (*b as u32) << shift;
             }
-            out.extend_from_slice(&[
-                channel(v, f.red_mask),
-                channel(v, f.green_mask),
-                channel(v, f.blue_mask),
-            ]);
+            dst[0] = channel(v, f.red_mask);
+            dst[1] = channel(v, f.green_mask);
+            dst[2] = channel(v, f.blue_mask);
         }
     }
     Ok(out)
@@ -138,24 +145,50 @@ impl Canvas {
             return self;
         }
         let k = self.width.div_ceil(max_w) as usize;
-        let (w, h) = (self.width as usize / k, self.height as usize / k);
+        let src_w = self.width as usize;
+        let (w, h) = (src_w / k, self.height as usize / k);
         let mut rgb = vec![0u8; w * h * 3];
+        if k == 2 {
+            // Fast 2x2 box average: avoids inner loops and division on older CPUs.
+            let src_stride = src_w * 3;
+            let dst_stride = w * 3;
+            for y in 0..h {
+                let r0 = &self.rgb[(y * 2) * src_stride..(y * 2) * src_stride + dst_stride * 2];
+                let r1 = &self.rgb[(y * 2 + 1) * src_stride..(y * 2 + 1) * src_stride + dst_stride * 2];
+                let dst = &mut rgb[y * dst_stride..(y + 1) * dst_stride];
+                for ((a, b), out) in r0
+                    .chunks_exact(6)
+                    .zip(r1.chunks_exact(6))
+                    .zip(dst.chunks_exact_mut(3))
+                {
+                    out[0] = ((a[0] as u16 + a[3] as u16 + b[0] as u16 + b[3] as u16) >> 2) as u8;
+                    out[1] = ((a[1] as u16 + a[4] as u16 + b[1] as u16 + b[4] as u16) >> 2) as u8;
+                    out[2] = ((a[2] as u16 + a[5] as u16 + b[2] as u16 + b[5] as u16) >> 2) as u8;
+                }
+            }
+            return Canvas {
+                width: w as u32,
+                height: h as u32,
+                rgb,
+            };
+        }
+        let area = (k * k) as u32;
         for y in 0..h {
             for x in 0..w {
                 let mut sum = [0u32; 3];
                 for yy in 0..k {
-                    let row = (y * k + yy) * self.width as usize;
+                    let row = (y * k + yy) * src_w;
                     for xx in 0..k {
                         let p = (row + x * k + xx) * 3;
-                        for (s, v) in sum.iter_mut().zip(&self.rgb[p..p + 3]) {
-                            *s += *v as u32;
-                        }
+                        sum[0] += self.rgb[p] as u32;
+                        sum[1] += self.rgb[p + 1] as u32;
+                        sum[2] += self.rgb[p + 2] as u32;
                     }
                 }
                 let d = (y * w + x) * 3;
-                for (out, s) in rgb[d..d + 3].iter_mut().zip(sum) {
-                    *out = (s / (k * k) as u32) as u8;
-                }
+                rgb[d] = (sum[0] / area) as u8;
+                rgb[d + 1] = (sum[1] / area) as u8;
+                rgb[d + 2] = (sum[2] / area) as u8;
             }
         }
         Canvas {
@@ -301,6 +334,8 @@ mod tests {
         c.rgb.iter_mut().step_by(3).for_each(|r| *r = 200);
         let small = c.fit_width(4);
         assert_eq!((small.width, small.height, small.rgb[0]), (4, 2, 200));
+        let tiny = Canvas::black(9, 3).fit_width(3);
+        assert_eq!((tiny.width, tiny.height, tiny.rgb.len()), (3, 1, 9));
         let jpeg = small.jpeg(JPEG_QUALITY).unwrap();
         assert_eq!(&jpeg[..2], &[0xff, 0xd8]);
         assert_eq!(

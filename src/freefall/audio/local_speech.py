@@ -345,7 +345,11 @@ class Model:
 
         m = MODELS[spec]
         opts = ort.SessionOptions()
-        opts.intra_op_num_threads = min(THREADS, os.cpu_count() or 1)
+        cpu_count = os.cpu_count() or 1
+        env_threads = os.environ.get("FREEFALL_STT_THREADS", "").strip()
+        wanted_threads = int(env_threads) if env_threads.isdigit() and int(env_threads) > 0 else THREADS
+        opts.intra_op_num_threads = min(wanted_threads, cpu_count)
+        opts.inter_op_num_threads = 1
         opts.log_severity_level = 3
         self.np, self.spec = np, spec
         self.options = {"language": language(m.languages)} if m.languages else {}

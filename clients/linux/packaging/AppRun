@@ -30,6 +30,7 @@ pipewire_install() {
     ids=$(sed -n 's/^ID=//p; s/^ID_LIKE=//p' "$release" | tr -d '"' | tr '\n' ' ')
   fi
   case " $ids " in
+    *" linuxmint "*) echo "sudo apt install libpipewire-0.3-0   (Mint 22+: libpipewire-0.3-0t64)" ;;
     *" debian "* | *" ubuntu "*) echo "sudo apt install libpipewire-0.3-0t64   (older releases: libpipewire-0.3-0)" ;;
     *" fedora "* | *" rhel "* | *" centos "*) echo "sudo dnf install pipewire-libs" ;;
     *" arch "*) echo "sudo pacman -S libpipewire" ;;

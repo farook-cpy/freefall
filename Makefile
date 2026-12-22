@@ -24,6 +24,8 @@ help:
 	@echo "make check-linux type-check the Linux client for x86_64 Linux from any OS (rustup target)"
 	@echo "make ci          the merge gate: lint, schema, tests with coverage, Rust, Swift, security (what CI runs)"
 	@echo "make fmt         format Python (ruff) and Rust (cargo fmt), and apply safe lint fixes"
+	@echo "make e2e-linux   Linux only: real backends against Xvfb, at-spi2-core and GTK"
+	@echo "make linux-mint  build brain + X11-optimized Linux client and freefall-mint launcher"
 	@echo "make clean       remove .venv and build output"
 
 app:
@@ -86,7 +88,7 @@ clean:
 # .venv for tests only.
 CLIENTS := clients/Cargo.toml
 
-.PHONY: venv test-all test-brain test-protocol test-gate-parity test-lines-parity test-clients test-windows check-windows test-linux test-macos build-clients check-linux e2e-linux appimage-linux
+.PHONY: venv test-all test-brain test-protocol test-gate-parity test-lines-parity test-clients test-windows check-windows test-linux test-macos build-clients check-linux e2e-linux appimage-linux linux-mint
 
 # The Windows backends type-check from any OS: `rustup target add
 # x86_64-pc-windows-msvc` for the pinned toolchain first (no linker needed).
@@ -160,6 +162,10 @@ e2e-linux: venv
 # Linux x86_64 only: builds .scratch/appimage/Freefall-x86_64.AppImage. Never publishes.
 appimage-linux:
 	clients/linux/packaging/build-appimage.sh
+
+# Linux Mint / X11 source build + freefall-mint launcher (optimized for older hardware).
+linux-mint:
+	scripts/setup-linux-mint.sh
 
 test-macos:
 	app/scripts/test.sh

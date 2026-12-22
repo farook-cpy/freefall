@@ -178,7 +178,12 @@ pub fn main() -> i32 {
             return 2;
         }
     };
-    if let Some(width) = max_width {
+    if let Some(width) = max_width.or_else(|| {
+        std::env::var("FREEFALL_MAX_WIDTH")
+            .ok()
+            .and_then(|v| v.parse::<u32>().ok())
+            .filter(|w| MAX_WIDTH_RANGE.contains(w))
+    }) {
         pixels::set_frame_width(width);
     }
     let a = match runner::parse_args(&args) {
